@@ -453,34 +453,56 @@ We need evidence-backed PRD drafts by end of January or we risk churn in the mid
     return null;
   }
 
-  // Rule-based stand-in for the model call, so the prototype runs with no backend.
-  const THEMES = [
-    { re: /status|summar|trust/i, title: 'Status reporting takes hours and summaries are not trusted' },
-    { re: /export|google docs|fails/i, title: 'Export to Google Docs fails for long documents' },
-    { re: /churn|mid-market|january/i, title: 'Mid-market churn risk before the January deadline' },
-    { re: /cite|citation|source for|claim/i, title: 'Every claim needs a traceable source' },
-    { re: /system of record/i, title: 'Unclear system of record between Jira and other sources' },
-    { re: /decision.*guess|guess/i, title: 'Decisions and guesses are not visually separated' },
-    { re: /link|ticket/i, title: 'Links back to source tickets are valued' },
-    { re: /black box|priority/i, title: 'Priority calls lack an explanation' }
-  ];
-
-  function themeFor(body) {
-    const hit = THEMES.find((t) => t.re.test(body));
-    if (hit) return hit.title;
-    const first = body.split(/(?<=[.!?])\s/)[0] || body;
-    return truncate(first, 90);
+  // Without a label, infer the type from the text itself.
+  function inferType(body) {
+    if (/(^|\s)(Interviewer|User|Participant|PM)\s*(\([^)]*\))?:/i.test(body)) return 'Interview';
+    if (/\b(thread|channel|@\w+)\b/i.test(body)) return 'Slack';
+    return 'Transcript';
   }
 
-  function priorityFor(body) {
-    if (/urgent|blocker|blocked|churn|outage|critical|risk/i.test(body)) return 'P0';
-    if (/frustrat|exhaust|need|must|decision|black box|trust/i.test(body)) return 'P1';
+  // Rule-based stand-in for the model call, so the prototype runs with no backend.
+  // Order matters: the first matching theme wins.
+  const THEMES = [
+    { re: /export|csv|pdf|generate|crash|spins|blank|error message/i, title: 'Exports spin, then crash with no error message' },
+    { re: /dark mode|bright|hurts my eyes|eyes/i, title: 'Bright UI causes eye strain; dark mode requested' },
+    { re: /lost hours|screenshot|workaround/i, title: 'Users work around broken exports by hand' },
+    { re: /status|summar|trust|re-reading|copy-paste|stitch/i, title: 'Status reporting takes hours and summaries are not trusted' },
+    { re: /churn|mid-market|january/i, title: 'Mid-market churn risk before the January deadline' },
+    { re: /cite|citation|source for|claim|evidence/i, title: 'Every claim needs a traceable source' },
+    { re: /system of record/i, title: 'Unclear system of record between Jira and other sources' },
+    { re: /decision.*guess|guess/i, title: 'Decisions and guesses are not visually separated' },
+    { re: /export|google docs|fails/i, title: 'Export to Google Docs fails for long documents' },
+    { re: /link|ticket/i, title: 'Links back to source tickets are valued' },
+    { re: /black box|priority/i, title: 'Priority calls lack an explanation' },
+    { re: /conflict|outdated|out of date|still says/i, title: 'Sources disagree on what is current' }
+  ];
+
+  // Pain signals: sentences containing these are treated as candidate insights.
+  const PAIN = /frustrat|scream|stupid|crash|spin|lost|hours|can'?t|cannot|don'?t trust|guess|confus|hate|annoy|bright|hurt|need|would love|i'?d love|wish|blocked|broken|fail|error|slow|takes|nobody|exhaust|out of date|still says|conflict|want|can we/i;
+
+  function splitSentences(text) {
+    return text
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((s) => s.replace(/^[-*]\s+/, '').trim())
+      .filter((s) => s.split(/\s+/).length >= 4)
+      .filter((s) => !/^(Interviewer|Moderator)\b/i.test(s));
+  }
+
+  function themeFor(text) {
+    const hit = THEMES.find((t) => t.re.test(text));
+    if (hit) return hit.title;
+    return truncate(text.replace(/^"|"$/g, ''), 90);
+  }
+
+  function priorityFor(text) {
+    if (/crash|lost|blank|can'?t|cannot|blocked|urgent|blocker|outage|churn|risk|error/i.test(text)) return 'P0';
+    if (/frustrat|scream|stupid|exhaust|hours|need|must|decision|black box|trust|hurt|bright/i.test(text)) return 'P1';
     return 'P2';
   }
 
-  function sentimentFor(body) {
-    const neg = (body.match(/frustrat|exhaust|blocked|fail|don'?t trust|black box|risk|churn|hours/gi) || []).length;
-    const pos = (body.match(/love|like|great|nice|speed|links back/gi) || []).length;
+  function sentimentFor(text) {
+    const neg = (text.match(/frustrat|scream|stupid|exhaust|crash|spin|lost|hurt|bright|blocked|fail|don'?t trust|black box|risk|churn|hours|blank|can'?t|sorry/gi) || []).length;
+    const pos = (text.match(/love|like|great|nice|speed|links back|would love/gi) || []).length;
     if (neg > pos) return 'Negative';
     if (pos > neg) return 'Positive';
     return 'Neutral';
@@ -490,20 +512,42 @@ We need evidence-backed PRD drafts by end of January or we risk churn in the mid
   const SENT_GLYPH = { Negative: '▼', Positive: '▲', Neutral: '●' };
 
   function analyze(blocks) {
-    const insights = blocks.map((b, i) => {
-      const type = sourceType(b.header);
-      const clarify = !type;
-      return {
-        id: i + 1,
+    const insights = [];
+    const seen = new Set();
+    let id = 0;
+
+    const add = (b, type, quote, clarify) => {
+      const title = clarify ? 'NEEDS CLARIFICATION: too little text to read' : themeFor(quote);
+      if (!clarify && seen.has(title)) return;
+      seen.add(title);
+      id += 1;
+      insights.push({
+        id,
         clarify,
         cite: b.header || 'unlabeled source',
         type: type || 'Unlabeled',
-        title: clarify ? 'NEEDS CLARIFICATION: source type not identifiable' : themeFor(b.body),
-        priority: clarify ? 'P1' : priorityFor(b.body),
-        sentiment: sentimentFor(b.body),
-        quote: b.body
-      };
+        title,
+        priority: clarify ? 'P1' : priorityFor(quote),
+        sentiment: sentimentFor(quote),
+        quote
+      });
+    };
+
+    blocks.forEach((b) => {
+      const type = sourceType(b.header) || inferType(b.body);
+      const words = b.body.split(/\s+/).filter(Boolean).length;
+      if (words < 4) {
+        add(b, type, b.body, true);
+        return;
+      }
+      const pain = splitSentences(b.body).filter((s) => PAIN.test(s));
+      if (pain.length) {
+        pain.forEach((s) => add(b, type, s, false));
+      } else if (!/^(Interviewer|Moderator)\b/i.test(b.body)) {
+        add(b, type, b.body, false);
+      }
     });
+
     return insights.sort((a, b) =>
       (a.clarify - b.clarify) || (PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]) || (a.id - b.id));
   }
