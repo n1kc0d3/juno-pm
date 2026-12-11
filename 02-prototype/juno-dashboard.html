@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juno PM · Dashboard</title>
+<style>
+  /* Tokens sampled from the Medallia Experience Cloud screenshots.
+     Accent #4E5CC9 (header/brand indigo) and #6473D0 (icon indigo).
+     Surfaces are the dark counterpart of the #323848 slate nav. */
+  :root {
+    --bg: #1B1F2C;
+    --panel: #232938;
+    --card: #2B3244;
+    --field: #1F2431;
+    --line: #3A4257;
+    --text: #F1F3F8;
+    --ink-muted: #A9B0C2;
+    --ink-faint: #7D8699;
+    --accent: #4E5CC9;
+    --accent-hover: #5B69D6;
+    --accent-text: #A3AEF2;     /* accent for text on dark surfaces (AA contrast) */
+    --accent-tint: rgba(78, 92, 201, 0.16);
+    --on-accent: #FFFFFF;
+    --radius-panel: 16px;
+    --radius-card: 12px;
+    --radius-control: 10px;
+    --radius-button: 12px;
+    --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.22);
+    --font: "Nunito Sans", "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 400 14px/1.5 var(--font);
+    overflow-x: auto;          /* below 1200px we scroll sideways rather than reflow */
+    overflow-y: hidden;        /* the page never scrolls: each column does */
+  }
+
+  /* ---------- Layout: three equal columns, button gutter between LEFT and MIDDLE ---------- */
+  .dashboard {
+    height: 100vh;
+    min-height: 640px;
+    min-width: 1200px;
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 20px;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+
+  .panel-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .panel-title {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--text);
+  }
+
+  /* Diamond badge motif from the home screen, in the single accent */
+  .diamond {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--accent-text);
+    transform: rotate(45deg);
+  }
+
+  .panel-meta {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 18px;
+  }
+
+  /* ---------- LEFT: raw input ---------- */
+  .raw-wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 10px;
+  }
+
+  #raw {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    resize: none;
+    background: var(--field);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    padding: 14px 16px;
+    font: 400 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    outline: none;
+  }
+
+  #raw:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+  #raw::placeholder { color: var(--ink-faint); }
+
+  .raw-foot {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    min-height: 18px;
+  }
+
+  .hint-error { color: var(--text); font-weight: 600; }
+  .hint-error::before { content: "● "; color: var(--accent-text); }
+
+  /* ---------- Gutter: the Process button, never scrolls away ---------- */
+  .gutter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .process-btn {
+    width: 148px;
+    padding: 18px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    background: var(--accent);
+    color: var(--on-accent);
+    border: 0;
+    border-radius: var(--radius-button);
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 0 10px 28px -10px rgba(78, 92, 201, 0.7);
+    transition: transform 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+  }
+
+  .process-btn:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+  .process-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  .process-btn:disabled { cursor: progress; opacity: 0.9; }
+
+  .process-btn .arrow { font-size: 22px; line-height: 1; }
+  .process-btn .spinner { display: none; }
+  .process-btn.loading .arrow { display: none; }
+  .process-btn.loading .spinner {
+    display: block;
+    width: 22px; height: 22px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: var(--on-accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Shared: tags ---------- */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+    color: var(--ink-muted);
+  }
+
+  .tag.p0 { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tag.p1 { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-tint); }
+  .tag.p2 { color: var(--ink-muted); }
+  .tag.clarify { color: var(--text); border-style: dashed; border-color: var(--ink-faint); }
+  .tag.s-neg { color: var(--text); }
+  .tag.s-pos { color: var(--text); }
+  .tag.s-neu { color: var(--ink-muted); }
+
+  /* ---------- MIDDLE: insight cards ---------- */
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 14px 16px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .card.p0 { border-left: 3px solid var(--accent); }
+
+  .card-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .card blockquote {
+    margin: 0 0 10px;
+    padding: 0 0 0 12px;
+    border-left: 2px solid var(--line);
+    color: var(--ink-muted);
+    font-size: 13px;
+  }
+
+  .card .cite {
+    font-size: 12px;
+    color: var(--ink-faint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .empty {
+    color: var(--ink-muted);
+    text-align: center;
+    padding: 48px 12px;
+    font-size: 13px;
+  }
+
+  .empty strong { display: block; color: var(--text); font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+
+  /* ---------- RIGHT: rendered Opportunity Brief ---------- */
+  .brief { font-size: 14px; color: var(--text); }
+  .brief h1 { font-size: 22px; font-weight: 700; margin: 4px 0 10px; line-height: 1.25; }
+  .brief h2 {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-text);
+    margin: 22px 0 8px;
+  }
+  .brief h3 { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+  .brief p { margin: 0 0 10px; color: var(--ink-muted); }
+  .brief ul { margin: 0 0 12px; padding-left: 18px; }
+  .brief li { margin-bottom: 6px; color: var(--ink-muted); }
+  .brief blockquote {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    background: var(--accent-tint);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .brief code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: var(--card);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .brief strong { color: var(--text); font-weight: 700; }
+
+  /* ---------- Skeleton loading ---------- */
+  .skel {
+    border-radius: var(--radius-card);
+    background: linear-gradient(90deg, #2B3244 25%, #343C52 50%, #2B3244 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s ease-in-out infinite;
+    margin-bottom: 12px;
+  }
+  .skel-card { height: 118px; }
+  .skel-line { height: 12px; width: 100%; margin-bottom: 10px; }
+  .skel-line.short { width: 60%; }
+  .skel-line.title { height: 22px; width: 45%; }
+
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skel, .process-btn.loading .spinner { animation-duration: 3s; }
+  }
+</style>
+</head>
+<body>
+
+<main class="dashboard">
+
+  <!-- LEFT: Raw User Transcripts -->
+  <section class="panel" aria-labelledby="h-raw">
+    <div class="panel-head">
+      <h2 class="panel-title" id="h-raw"><span class="diamond" aria-hidden="true"></span>Raw User Transcripts</h2>
+      <span class="panel-meta" id="src-count">0 sources</span>
+    </div>
+    <div class="panel-body">
+      <div class="raw-wrap">
+        <textarea id="raw" spellcheck="false" aria-label="Raw user transcripts, tickets, threads and emails"
+          placeholder="Paste interviews, Jira tickets, Slack threads, exec emails or doc excerpts here.&#10;&#10;Start each source with a label in brackets, e.g. [Interview · P-04] or [Jira · JPM-1042]."></textarea>
+        <div class="raw-foot">
+          <span id="hint">Ctrl/⌘ + Enter to process</span>
+          <span>Sample data loaded</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GUTTER: Process Transcript (always visible, outside the scrolling columns) -->
+  <div class="gutter">
+    <button class="process-btn" id="process" type="button" aria-live="polite">
+      <span class="arrow" aria-hidden="true">→</span>
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="label">Process Transcript</span>
+    </button>
+  </div>
+
+  <!-- MIDDLE: Structured Insights -->
+  <section class="panel" aria-labelledby="h-ins">
+    <div class="panel-head">
+      <h2 class="panel-title" id="h-ins"><span class="diamond" aria-hidden="true"></span>Structured Insights</h2>
+      <span class="panel-meta" id="ins-count">—</span>
+    </div>
+    <div class="panel-body" id="insights" aria-live="polite">
+      <div class="empty"><strong>No insights yet</strong>Paste raw input on the left and process it.</div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Draft PRD -->
+  <section class="panel" aria-labelledby="h-prd">
+    <div class="panel-head">
+      <h2 class="panel-title" id="h-prd"><span class="diamond" aria-hidden="true"></span>Draft PRD</h2>
+      <span class="panel-meta">Draft · not published</span>
+    </div>
+    <div class="panel-body">
+      <article class="brief" id="brief">
+        <div class="empty"><strong>No draft yet</strong>The Opportunity Brief renders here after processing.</div>
+      </article>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // Fictional sample input for the prototype. No real customers, people or figures.
+  const SAMPLE = `[Interview · PM discovery · participant P-04]
+"Every time a stakeholder asks for a status, I end up re-reading Slack threads for an hour. I honestly don't trust the summaries I get from anyone. It's exhausting and I'm frustrated."
+
+[Jira · JPM-1042 · Blocker]
+Export of synthesized insights to Google Docs fails for documents over 20 pages. Pilot users are blocked before the Q3 review. Priority: urgent.
+
+[Slack · #pm-guild · thread 2026-12-08]
+- "Can we cite the source for every claim in the Juno output? Without that I won't put it in front of execs."
+- "Love the speed, but the priority calls feel like a black box."
+
+[Exec email · VP Product · Re: H2 focus]
+We need evidence-backed PRD drafts by end of January or we risk churn in the mid-market segment. Decision needed on whether Jira becomes the system of record.
+
+[Interview · PM discovery · participant P-07]
+"Honestly I like that it links back to the ticket. Would be nice if I could tell what's a decision versus a guess."`;
+
+  const $ = (sel) => document.querySelector(sel);
+  const input = $('#raw');
+  const btn = $('#process');
+  const btnLabel = btn.querySelector('.label');
+  const insightsEl = $('#insights');
+  const briefEl = $('#brief');
+  const srcCountEl = $('#src-count');
+  const insCountEl = $('#ins-count');
+  const hintEl = $('#hint');
+
+  const LOADING_MS = 1500;
+  let busy = false;
+
+  input.value = SAMPLE;
+
+  // ---------- Helpers ----------
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  const truncate = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+
+  // Split raw text into sources. A line like "[Label] ..." starts a new source;
+  // a blank line ends the current one; unlabeled text becomes an unlabeled source.
+  function parseBlocks(text) {
+    const blocks = [];
+    let cur = null;
+    const flush = () => { if (cur) blocks.push(cur); cur = null; };
+
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      const head = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+      if (head) {
+        flush();
+        cur = { header: head[1].trim(), body: head[2] || '' };
+        continue;
+      }
+      if (!line) { flush(); continue; }
+      if (!cur) cur = { header: '', body: '' };
+      const piece = line.replace(/^[-*]\s+/, '');
+      cur.body = (cur.body ? cur.body + ' ' : '') + piece;
+    }
+    flush();
+
+    return blocks
+      .map((b) => ({ header: b.header, body: b.body.trim() }))
+      .filter((b) => (b.header + b.body).trim().length > 0);
+  }
+
+  function sourceType(header) {
+    const h = header.toLowerCase();
+    if (/interview/.test(h)) return 'Interview';
+    if (/jira|ticket/.test(h)) return 'Jira';
+    if (/slack/.test(h)) return 'Slack';
+    if (/email|mail/.test(h)) return 'Email';
+    if (/doc|slide|sheet/.test(h)) return 'Google Drive';
+    return null;
+  }
+
+  // Rule-based stand-in for the model call, so the prototype runs with no backend.
+  const THEMES = [
+    { re: /status|summar|trust/i, title: 'Status reporting takes hours and summaries are not trusted' },
+    { re: /export|google docs|fails/i, title: 'Export to Google Docs fails for long documents' },
+    { re: /churn|mid-market|january/i, title: 'Mid-market churn risk before the January deadline' },
+    { re: /cite|citation|source for|claim/i, title: 'Every claim needs a traceable source' },
+    { re: /system of record/i, title: 'Unclear system of record between Jira and other sources' },
+    { re: /decision.*guess|guess/i, title: 'Decisions and guesses are not visually separated' },
+    { re: /link|ticket/i, title: 'Links back to source tickets are valued' },
+    { re: /black box|priority/i, title: 'Priority calls lack an explanation' }
+  ];
+
+  function themeFor(body) {
+    const hit = THEMES.find((t) => t.re.test(body));
+    if (hit) return hit.title;
+    const first = body.split(/(?<=[.!?])\s/)[0] || body;
+    return truncate(first, 90);
+  }
+
+  function priorityFor(body) {
+    if (/urgent|blocker|blocked|churn|outage|critical|risk/i.test(body)) return 'P0';
+    if (/frustrat|exhaust|need|must|decision|black box|trust/i.test(body)) return 'P1';
+    return 'P2';
+  }
+
+  function sentimentFor(body) {
+    const neg = (body.match(/frustrat|exhaust|blocked|fail|don'?t trust|black box|risk|churn|hours/gi) || []).length;
+    const pos = (body.match(/love|like|great|nice|speed|links back/gi) || []).length;
+    if (neg > pos) return 'Negative';
+    if (pos > neg) return 'Positive';
+    return 'Neutral';
+  }
+
+  const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2 };
+  const SENT_GLYPH = { Negative: '▼', Positive: '▲', Neutral: '●' };
+
+  function analyze(blocks) {
+    const insights = blocks.map((b, i) => {
+      const type = sourceType(b.header);
+      const clarify = !type;
+      return {
+        id: i + 1,
+        clarify,
+        cite: b.header || 'unlabeled source',
+        type: type || 'Unlabeled',
+        title: clarify ? 'NEEDS CLARIFICATION: source type not identifiable' : themeFor(b.body),
+        priority: clarify ? 'P1' : priorityFor(b.body),
+        sentiment: sentimentFor(b.body),
+        quote: b.body
+      };
+    });
+    return insights.sort((a, b) =>
+      (a.clarify - b.clarify) || (PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]) || (a.id - b.id));
+  }
+
+  // ---------- Rendering ----------
+  function renderCards(insights) {
+    insightsEl.innerHTML = '';
+    if (!insights.length) {
+      insightsEl.innerHTML = '<div class="empty"><strong>Nothing to synthesize</strong>Add a labelled source and try again.</div>';
+      return;
+    }
+    const html = insights.map((i) => {
+      const prioTag = i.clarify
+        ? '<span class="tag clarify">NEEDS CLARIFICATION</span>'
+        : `<span class="tag ${i.priority.toLowerCase()}">${i.priority}</span>`;
+      const sentClass = 's-' + i.sentiment.slice(0, 3).toLowerCase();
+      return `
+        <article class="card ${i.priority === 'P0' && !i.clarify ? 'p0' : ''}">
+          <div class="card-tags">
+            ${prioTag}
+            <span class="tag ${sentClass}">${SENT_GLYPH[i.sentiment]} ${i.sentiment}</span>
+            <span class="tag">${esc(i.type)}</span>
+          </div>
+          <h3>${esc(i.title)}</h3>
+          <blockquote>${esc(truncate(i.quote, 220)) || '—'}</blockquote>
+          <div class="cite">Source: ${esc(i.cite)}</div>
+        </article>`;
+    }).join('');
+    insightsEl.innerHTML = html;
+  }
+
+  function buildBrief(insights) {
+    const sourced = insights.filter((i) => !i.clarify);
+    const unclear = insights.filter((i) => i.clarify);
+    const p0 = sourced.filter((i) => i.priority === 'P0');
+    const lead = sourced[0];
+
+    const L = [];
+    L.push('# Opportunity Brief');
+    L.push(`> **DRAFT** · built from ${insights.length} input${insights.length === 1 ? '' : 's'} · not sent or published`);
+    L.push('');
+    L.push('## Problem');
+    L.push(lead
+      ? `PMs spend hours stitching together fragmented inputs, and the output is hard to trust. The strongest signal: ${lead.title.charAt(0).toLowerCase() + lead.title.slice(1)} (${lead.cite}).`
+      : 'No sourced problem statement yet.');
+    L.push('');
+    L.push('## Evidence');
+    sourced.forEach((i) => {
+      const q = i.quote.startsWith('"') ? truncate(i.quote, 140) : `"${truncate(i.quote, 140)}"`;
+      L.push(`- **${i.priority} · ${i.title}**: ${q} *(${i.cite})*`);
+    });
+    L.push('');
+    L.push('## Opportunity');
+    L.push('Turn each input into a cited insight, then draft the PRD from those insights only.');
+    L.push('');
+    L.push('## Risks and decisions');
+    if (p0.length) {
+      p0.forEach((i) => L.push(`- **${i.title}** (${i.cite})`));
+    } else {
+      L.push('- No P0 items in these inputs.');
+    }
+    L.push('');
+    L.push('## Open questions');
+    if (unclear.length) {
+      unclear.forEach((i) => L.push(`- **NEEDS CLARIFICATION:** "${truncate(i.quote, 120)}"`));
+    } else {
+      L.push('- None flagged. Confirm the decisions above with the PM before drafting.');
+    }
+    return L.join('\n');
+  }
+
+  // Minimal, escape-first markdown renderer for the brief.
+  function md(src) {
+    const out = [];
+    let list = null;
+    const inline = (s) => s
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    const flush = () => {
+      if (list) { out.push('<ul>' + list.map((li) => '<li>' + inline(li) + '</li>').join('') + '</ul>'); list = null; }
+    };
+    for (const line of esc(src).split('\n')) {
+      if (/^### /.test(line)) { flush(); out.push('<h3>' + inline(line.slice(4)) + '</h3>'); }
+      else if (/^## /.test(line)) { flush(); out.push('<h2>' + inline(line.slice(3)) + '</h2>'); }
+      else if (/^# /.test(line)) { flush(); out.push('<h1>' + inline(line.slice(2)) + '</h1>'); }
+      else if (/^&gt; ?/.test(line)) { flush(); out.push('<blockquote>' + inline(line.replace(/^&gt; ?/, '')) + '</blockquote>'); }
+      else if (/^[-*] /.test(line)) { if (!list) list = []; list.push(line.replace(/^[-*] /, '')); }
+      else if (!line.trim()) { flush(); }
+      else { flush(); out.push('<p>' + inline(line) + '</p>'); }
+    }
+    flush();
+    return out.join('');
+  }
+
+  function skeletons() {
+    return `
+      <div class="skel skel-card"></div>
+      <div class="skel skel-card"></div>
+      <div class="skel skel-card"></div>`;
+  }
+
+  function briefSkeleton() {
+    return `
+      <div class="skel skel-line title"></div>
+      <div class="skel skel-line short"></div>
+      <div class="skel skel-line"></div>
+      <div class="skel skel-line"></div>
+      <div class="skel skel-line short"></div>
+      <div class="skel skel-line"></div>
+      <div class="skel skel-line"></div>`;
+  }
+
+  function updateCounts() {
+    const n = parseBlocks(input.value).length;
+    srcCountEl.textContent = n + (n === 1 ? ' source' : ' sources');
+  }
+
+  function setHint(msg) {
+    hintEl.textContent = msg;
+    hintEl.classList.toggle('hint-error', !!msg && msg !== DEFAULT_HINT);
+  }
+
+  const DEFAULT_HINT = 'Ctrl/⌘ + Enter to process';
+
+  // ---------- Flow ----------
+  function run() {
+    if (busy) return;
+    const blocks = parseBlocks(input.value);
+    if (!blocks.length) {
+      setHint('Paste an interview, ticket, thread or email first.');
+      input.focus();
+      return;
+    }
+
+    setHint(DEFAULT_HINT);
+    busy = true;
+    btn.disabled = true;
+    btn.classList.add('loading');
+    btn.setAttribute('aria-busy', 'true');
+    btnLabel.textContent = 'Processing…';
+    insCountEl.textContent = 'Working…';
+    insightsEl.innerHTML = skeletons();
+    briefEl.innerHTML = briefSkeleton();
+
+    setTimeout(() => {
+      const insights = analyze(blocks);
+      renderCards(insights);
+      briefEl.innerHTML = md(buildBrief(insights));
+      insCountEl.textContent = insights.length + (insights.length === 1 ? ' insight' : ' insights');
+
+      busy = false;
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      btn.removeAttribute('aria-busy');
+      btnLabel.textContent = 'Process Transcript';
+    }, LOADING_MS);
+  }
+
+  btn.addEventListener('click', run);
+  input.addEventListener('input', updateCounts);
+  input.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+
+  updateCounts();
+})();
+</script>
+</body>
+</html>
