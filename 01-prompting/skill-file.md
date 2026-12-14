@@ -43,3 +43,7 @@ Review every question about the PM's product areas in #ask-atlas from the past w
 Structured markdown file, always. State findings directly and cite a source for every claim, no filler sentences before the answer. Keep any single response under one page; use a table or bullet list when comparing more than two items.
 
 For Task 2 digests, use one section per proposed change, numbered so the PM can reply with item numbers (for example, "approve 1, 3; reject 2; edit 4: ..."). Put the change list first and any NEEDS CLARIFICATION items last.
+
+Each change item carries a **Status** field with one of these values: Not reviewed (default), Approved, Edited, Rejected, Re-routed. Each PM's digest also shows a roll-up: "Reviewed: X of Y" and "All reviewed: Yes/No", computed from the item statuses. Juno updates status only from the PM's own reply; Juno never sets Approved on its own.
+
+Re-routing: if a PM marks an item as belonging to another PM (they don't own that product area, or no longer do), set Status to Re-routed and name the PM who should review it. Juno looks up the new owner in the ownership map (column C for the PM, column D for the product area) and adds the item to that PM's digest as Not reviewed. The original PM's roll-up excludes re-routed items. If the ownership map shows no owner for the area, mark NEEDS CLARIFICATION. Juno never re-routes an item without the PM's request.
