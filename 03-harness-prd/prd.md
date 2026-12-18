@@ -26,9 +26,11 @@ RocketShip PMs need this handled: Juno turns raw product signals (customer inter
 - **Freshness:** each source is re-read at the start of every run. Roadmap and capacity are updated by their owners each quarter, so a change there reaches Juno's answers on the next run.
 - **Source unreachable:** fail loudly. Juno names the missing source in its output and does not fill the gap from memory.
 
-**How fresh must it be**
+**How fresh must it be** _(proposed, for PM to confirm)_
 
-_(not yet specified)_
+- **How fast a source change reaches an answer:** on the next request. Juno keeps no copy of roadmap, capacity, or pipeline data between runs, so a change in any source shows up in the first answer after it is made. Roadmap and capacity change at most quarterly in practice, and pipeline data changes more often.
+- **As-of labels:** every citation shows the date its source was read, so a PM can see how old a claim is.
+- **When a source is unreachable:** fail loudly. The brief opens with a banner that names the missing source. Any insight that depends on that source is shown as unverified with the reason, never silently dropped. Juno does not fill the gap from memory.
 
 ## 02 Tools · System Capabilities
 
@@ -42,9 +44,10 @@ _(not yet specified)_
 - **draft_opportunity_brief** (draft): assemble insights into a draft brief for the PM to review.
 - **Deliberate omissions:** no send tool (Juno cannot message customers, prospects, or executives); no roadmap, Jira, or CRM write tool (the team records decisions in its own systems); no tool that reads individual contact records.
 
-**Deliberate omissions**
+**Deliberate omissions** _(proposed, for PM to confirm)_
 
-_(not yet specified)_
+- **No web search tool.** Every claim in a brief must trace to an internal source the PM can open. Outside market data cannot be checked against the citation rule, so it would break the verification gate. Juno works only with RocketShip's own material.
+- **No draft PRD tool.** Juno drafts an Opportunity Brief but not a PRD. The brief is a summary of evidence; a PRD is a set of product decisions, and the PM owns those. An auto-drafted PRD would look authoritative before anyone has checked its evidence.
 
 ## 03 Loop · AI Costs & Latency
 
@@ -54,9 +57,11 @@ _(not yet specified)_
 - **Escalation trigger:** any P0 signal; any claim made to a customer or prospect that does not match the roadmap; any conflict between a request and a pod marked blocked. Juno stops and hands back to the PM with the conflict named.
 - **Latency and cost target:** _to be set by the PM and engineering._
 
-**Latency and cost target**
+**Latency and cost target** _(proposed, for PM and engineering to confirm; not measured)_
 
-_(not yet specified)_
+- **Latency:** end-to-end p95 under 8 seconds for a request, with a per-turn p95 under 3 seconds. A typical request uses 1 to 2 turns.
+- **Cost:** turns multiply, so cost per task is the per-turn cost times the number of turns. At the 5-turn ceiling, the worst case is 5 times the per-turn cost. To keep worst-case cost under $0.12 per task, each turn must cost no more than $0.024.
+- **Why this matters for the claim:** "under 8 seconds almost every time" holds only if most requests finish within 2 turns. Any request that reaches the 5-turn ceiling should be shown as slow, not hidden.
 
 ## 04 Memory · Data Requirements
 
@@ -66,9 +71,15 @@ _(not yet specified)_
 - **Expiry:** signal set expires at the end of the run. Saved drafts expire after 30 days (provisional).
 - **Write rules:** a PM's edit or rejection of a draft outranks the model's earlier version. Roadmap and capacity facts always come from the source, never from a remembered value.
 
-**Expiry and write rules**
+**Expiry and write rules** _(proposed, for PM to confirm)_
 
-_(not yet specified)_
+- **Signal set (turn scope):** expires at the end of the run.
+- **Saved drafts (user scope, including model-generated insights inside them):** expire 30 days after last edit.
+- **Roadmap, capacity, and pipeline facts:** never stored by Juno. Read fresh each run, so they expire immediately.
+- **Who outranks whom:**
+  1. A current source fact (roadmap, capacity, pipeline) outranks a model inference about it.
+  2. A PM's correction outranks stored model output, always. The correction replaces the model's insight in that draft and records who made it and when.
+  3. A PM's correction does not change the source system. If a correction disagrees with a current source fact, Juno flags the conflict to the PM and keeps both. It does not silently overwrite either.
 
 ## 05 Permissions · AI Risks & Mitigations
 
@@ -95,9 +106,12 @@ _(not yet specified)_
 - **Check before output ships:** every insight cites at least one source. Each priority label matches the framework's definition (P0 to P3). Each stated conflict is checked against the roadmap and the capacity note before it is shown.
 - **Failure behaviour:** an insight that fails a check is shown with an "unverified" flag and the reason. It is never silently dropped.
 
-**Failure behavior**
+**Failure behavior** _(proposed, for PM to confirm)_
 
-_(not yet specified)_
+- **Cautious by default:** when a check fails, the output is still shown, but marked unverified with the failing check named (for example, "no source found" or "conflicts with roadmap item X, not checked against capacity"). A PM can see what Juno could not confirm.
+- **Strongest claims stay visible:** an unverified P0 item is also raised in the escalation banner, so it cannot be overlooked.
+- **Never silent:** nothing that fails a check is dropped, merged, or rephrased to pass. The prototype's current silent removal of duplicates (see gap 2) must go.
+- **Helpful but cautious, not helpful but wrong:** if the check cannot run at all, the brief says so instead of showing a result.
 
 ## Eval plan
 
@@ -123,4 +137,4 @@ Checked against `02-prototype/juno-dashboard.html` (720 lines, single file, rule
 10. **Problem & user · "defends every call it makes."** Priority and sentiment tags show no reason. The sample Slack thread already asks for this ("the priority calls feel like a black box"). _Change:_ show the matched rule under each priority tag.
 11. **06 Verification · brief text.** The Problem and Opportunity sections of the brief are fixed sentences ("PMs spend hours stitching together fragmented inputs…"), not drawn from the sources. _Change:_ build the Problem from cited evidence, or label the fixed sentences as template text.
 12. **03 Loop · latency target.** The target is not yet set, and the build's 1.5s delay is a fixed timer, not a measured latency. _Change:_ measure real processing time once a model or rule set replaces the timer.
-13. **Not yet specified in the spec.** The sections marked _(not yet specified)_ above (data freshness, deliberate omissions, expiry and write rules, failure behaviour, and latency target) need decisions before the build can be audited against them.
+13. **Drafted but not yet confirmed.** Data freshness, deliberate omissions, latency and cost, expiry and write rules, and failure behaviour are now drafted as proposals in their sections. They need PM and engineering sign-off before the build can be audited against them. The latency and cost figures are derived from the template's example budget, not measured.
